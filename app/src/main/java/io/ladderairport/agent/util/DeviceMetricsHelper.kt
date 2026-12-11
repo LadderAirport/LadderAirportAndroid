@@ -3,7 +3,7 @@ package io.ladderairport.agent.util
 import android.app.ActivityManager
 import android.content.Context
 import android.net.TrafficStats
-import android.os.Environment
+import android.os.SystemClock
 import android.os.StatFs
 import org.json.JSONObject
 import java.io.RandomAccessFile
@@ -12,9 +12,8 @@ object DeviceMetricsHelper {
 
     private var prevTotalCpu: Long = 0
     private var prevIdleCpu: Long = 0
-    private var prevRxBytes: Long = 0
-    private var prevTxBytes: Long = 0
-    private var prevSampleTime: Long = 0
+    private val downlink = TrafficRateSampler()
+    private val uplink = TrafficRateSampler()
 
     @Synchronized
     fun getMetricsJSON(context: Context): String {
@@ -53,23 +52,9 @@ object DeviceMetricsHelper {
         }
 
         // 4. Network Rate (bps)
-        val curRx = TrafficStats.getTotalRxBytes()
-        val curTx = TrafficStats.getTotalTxBytes()
-        if (prevSampleTime > 0 && now > prevSampleTime) {
-            val elapsedSecs = (now - prevSampleTime) / 1000.0
-            if (elapsedSecs > 0 && curRx >= prevRxBytes && curTx >= prevTxBytes) {
-                val rxBps = (((curRx - prevRxBytes) * 8) / elapsedSecs).toLong()
-                val txBps = (((curTx - prevTxBytes) * 8) / elapsedSecs).toLong()
-                json.put("downlink_bps", rxBps)
-                json.put("uplink_bps", txBps)
-            }
-        } else {
-            json.put("downlink_bps", 0)
-            json.put("uplink_bps", 0)
-        }
-        prevRxBytes = curRx
-        prevTxBytes = curTx
-        prevSampleTime = now
+        val elapsed = SystemClock.elapsedRealtime()
+        json.put("downlink_bps", downlink.sample(TrafficStats.getTotalRxBytes(), elapsed))
+        json.put("uplink_bps", uplink.sample(TrafficStats.getTotalTxBytes(), elapsed))
 
         json.put("collected_at_unix", now / 1000)
         return json.toString()
@@ -108,5 +93,25 @@ object DeviceMetricsHelper {
             isProcStatReadable = false
         }
         return 0.0
+    }
+}
+
+internal class TrafficRateSampler {
+    private var previousBytes = -1L
+    private var previousTimeMs = 0L
+
+    fun sample(bytes: Long, elapsedTimeMs: Long): Long {
+        val deltaMs = elapsedTimeMs - previousTimeMs
+        val continuous = previousBytes >= 0 && bytes >= previousBytes
+        if (continuous && deltaMs == 0L) return 0L
+
+        val rate = if (continuous && deltaMs > 0L) {
+            ((bytes - previousBytes) * 8_000.0 / deltaMs).toLong()
+        } else {
+            0L
+        }
+        previousBytes = bytes
+        previousTimeMs = elapsedTimeMs
+        return rate
     }
 }
