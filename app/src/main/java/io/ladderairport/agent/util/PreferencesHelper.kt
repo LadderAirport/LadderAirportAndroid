@@ -19,13 +19,11 @@ class PreferencesHelper(context: Context) {
         private const val KEY_CLIENT_SUB_URL = "client_sub_url"
     }
 
-    var panelUrl: String
+    val panelUrl: String
         get() = prefs.getString(KEY_PANEL_URL, "") ?: ""
-        set(value) = prefs.edit().putString(KEY_PANEL_URL, value.trim().trimEnd('/')).apply()
 
-    var nodeId: String
+    val nodeId: String
         get() = prefs.getString(KEY_NODE_ID, "") ?: ""
-        set(value) = prefs.edit().putString(KEY_NODE_ID, value.trim()).apply()
 
     var token: String
         get() = prefs.getString(KEY_TOKEN, "") ?: ""
@@ -52,6 +50,18 @@ class PreferencesHelper(context: Context) {
     var clientSubUrl: String
         get() = prefs.getString(KEY_CLIENT_SUB_URL, "") ?: ""
         set(value) = prefs.edit().putString(KEY_CLIENT_SUB_URL, value.trim()).apply()
+
+    fun isEnrolledFor(info: PairingInfo): Boolean =
+        enrolled && panelUrl == info.panelUrl && nodeId == info.nodeId && token == info.token
+
+    fun savePairing(info: PairingInfo) {
+        prefs.edit()
+            .putBoolean(KEY_ENROLLED, isEnrolledFor(info))
+            .putString(KEY_PANEL_URL, info.panelUrl)
+            .putString(KEY_NODE_ID, info.nodeId)
+            .putString(KEY_TOKEN, info.token)
+            .apply()
+    }
 
     fun isConfigured(): Boolean {
         return panelUrl.isNotBlank() && nodeId.isNotBlank() && token.isNotBlank()
