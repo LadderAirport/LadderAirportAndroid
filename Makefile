@@ -1,4 +1,4 @@
-.PHONY: all aar build assemble release test clean
+.PHONY: all aar build assemble release test clean sync-submodule check-src
 
 export PATH := $(HOME)/go/bin:$(PATH)
 export ANDROID_HOME := $(if $(ANDROID_HOME),$(ANDROID_HOME),$(if $(ANDROID_SDK_ROOT),$(ANDROID_SDK_ROOT),$(HOME)/Android/Sdk))
@@ -13,10 +13,6 @@ GOMOBILE ?= $(shell which gomobile 2>/dev/null || echo $(HOME)/go/bin/gomobile)
 
 # Main monorepo is linked as a git submodule at ./LadderAirport
 LADDER_ROOT ?= $(CURDIR)/LadderAirport
-ifeq ($(wildcard $(LADDER_ROOT)/agent/go.mod),)
-  # Fallback to sibling repo if submodule not initialized
-  LADDER_ROOT := $(abspath $(CURDIR)/../LadderAirport)
-endif
 
 # Core version baked into the AAR as version.Version (agent_version and, once
 # the main repo reports it, core_version). Exact tag: vX.Y.Z. Otherwise
@@ -58,22 +54,12 @@ sync-submodule:
 	git -C LadderAirport submodule update --init agent/frp agent/sing-box
 
 check-src:
-	@test -f "$(LADDER_ROOT)/agent/go.mod" || { \
-		echo "missing $(LADDER_ROOT)/agent/go.mod — run: make sync-submodule"; \
-		exit 1; \
-	}
-	@test -d "$(LADDER_ROOT)/agent/sing-box" || { \
-		echo "missing sing-box under submodule — run: make sync-submodule"; \
-		exit 1; \
-	}
-	@test -d "$(LADDER_ROOT)/agent/frp" || { \
-		echo "missing frp under submodule — run: make sync-submodule"; \
-		exit 1; \
-	}
-	@test -d "$(LADDER_ROOT)/pkg" -a -d "$(LADDER_ROOT)/proto" || { \
-		echo "missing pkg/ or proto/ under $(LADDER_ROOT)"; \
-		exit 1; \
-	}
+	@for module in agent agent/sing-box agent/frp pkg proto; do \
+		test -f "$(LADDER_ROOT)/$$module/go.mod" || { \
+			echo "missing $(LADDER_ROOT)/$$module/go.mod — run: make sync-submodule" >&2; \
+			exit 1; \
+		}; \
+	done
 	@echo "OK: LADDER_ROOT=$(LADDER_ROOT) (git submodule)"
 	@git -C "$(LADDER_ROOT)" describe --tags --always 2>/dev/null || true
 	@git -C "$(LADDER_ROOT)" rev-parse --short HEAD 2>/dev/null || true
