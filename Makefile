@@ -39,6 +39,12 @@ VERSION_LDFLAGS = \
 
 all: aar assemble
 
+# Gradle goals can use a prebuilt AAR. When rebuilding it in the same
+# invocation, finish the binding before any consuming Gradle task starts.
+ifneq ($(filter all aar,$(or $(MAKECMDGOALS),all)),)
+assemble release test: | aar
+endif
+
 help:
 	@echo "LadderAirport Android"
 	@echo ""
