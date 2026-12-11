@@ -128,19 +128,24 @@ object JsonTreeView {
 
         val children = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            visibility = if (expandedByDefault) View.VISIBLE else View.GONE
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             )
         }
-        bindChildren(children)
-        setExpandedIcon(ivExpand, expandedByDefault)
+        var pendingChildren: ((LinearLayout) -> Unit)? = bindChildren
+        fun setExpanded(expanded: Boolean) {
+            if (expanded) {
+                pendingChildren?.invoke(children)
+                pendingChildren = null
+            }
+            children.visibility = if (expanded) View.VISIBLE else View.GONE
+            setExpandedIcon(ivExpand, expanded)
+        }
 
+        setExpanded(expandedByDefault)
         val toggle = View.OnClickListener {
-            val nowExpanded = children.visibility != View.VISIBLE
-            children.visibility = if (nowExpanded) View.VISIBLE else View.GONE
-            setExpandedIcon(ivExpand, nowExpanded)
+            setExpanded(children.visibility != View.VISIBLE)
         }
         row.setOnClickListener(toggle)
         ivExpand.setOnClickListener(toggle)
