@@ -44,6 +44,7 @@ import io.ladderairport.agent.model.AgentStatus
 import io.ladderairport.agent.service.AgentService
 import io.ladderairport.agent.service.ClientVpnService
 import io.ladderairport.agent.util.JsonTreeView
+import io.ladderairport.agent.util.PairingInfo
 import io.ladderairport.agent.util.QrCodeParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -298,21 +299,14 @@ class MainActivity : AppCompatActivity() {
             performEnrollment(autoStartAfter = false)
         }
 
-        val resetEnrollment = object : TextWatcher {
+        val pairingWatcher = object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: Editable?) {
-                if (!prefs.enrolled) return
-                val url = configBinding.etPanelUrl.text?.toString()?.trim().orEmpty()
-                val nodeId = configBinding.etNodeId.text?.toString()?.trim().orEmpty()
-                if (url != prefs.panelUrl || nodeId != prefs.nodeId) {
-                    prefs.enrolled = false
-                    refreshEnrollmentUi()
-                }
-            }
+            override fun afterTextChanged(s: Editable?) = refreshEnrollmentUi()
         }
-        configBinding.etPanelUrl.addTextChangedListener(resetEnrollment)
-        configBinding.etNodeId.addTextChangedListener(resetEnrollment)
+        configBinding.etPanelUrl.addTextChangedListener(pairingWatcher)
+        configBinding.etNodeId.addTextChangedListener(pairingWatcher)
+        configBinding.etToken.addTextChangedListener(pairingWatcher)
         refreshEnrollmentUi()
 
         configBinding.layoutBatteryOpt.setOnClickListener {
@@ -781,7 +775,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshEnrollmentUi() {
-        val enrolled = prefs.enrolled
+        val enrolled = prefs.isEnrolledFor(pairingInputs())
         configBinding.cardQrPairing.visibility = if (enrolled) View.GONE else View.VISIBLE
         configBinding.btnEnroll.visibility = if (enrolled) View.GONE else View.VISIBLE
         configBinding.etToken.hint = if (enrolled) "控制令牌" else getString(R.string.token_hint)
@@ -1022,10 +1016,14 @@ class MainActivity : AppCompatActivity() {
         return true
     }
 
+    private fun pairingInputs() = PairingInfo(
+        panelUrl = configBinding.etPanelUrl.text?.toString().orEmpty().trim().trimEnd('/'),
+        nodeId = configBinding.etNodeId.text?.toString().orEmpty().trim(),
+        token = configBinding.etToken.text?.toString().orEmpty().trim(),
+    )
+
     private fun saveInputsToPrefs() {
-        prefs.panelUrl = configBinding.etPanelUrl.text?.toString()?.trim() ?: ""
-        prefs.nodeId = configBinding.etNodeId.text?.toString()?.trim() ?: ""
-        prefs.token = configBinding.etToken.text?.toString()?.trim() ?: ""
+        prefs.savePairing(pairingInputs())
     }
 
     private fun performEnrollment(autoStartAfter: Boolean = false) {
